@@ -45,6 +45,14 @@ Pasos no-destructivos primero; el corte de `anon` al final, ya verificado.
 Rollback en cualquier punto tras el 9: recrear `anon_all` o `disable row level
 security` para devolver acceso; restaurar la copia del paso 0 si hay corrupción.
 
+## ⚑ Migraciones posteriores al cutover
+
+| Migración | Aplicada en prod | Qué hace | Verificación |
+|---|---|---|---|
+| `0009_guard_user_roles.sql` | 2026-12-11 (OK de Jon) | Trigger en `fa_users`: con sesión de usuario y sin ser admin, no se puede cambiar `data.role`, crear filas nuevas que no sean de alumno ni borrar profesores/admins. Cierra la auto-promoción a admin (`users_update` dejaba editar el propio perfil y `app_role()` lee el rol de ahí). Edge Functions (service_role) no afectadas. | 20 casos en Postgres local (PGlite) con las migraciones reales: sin 0009 un alumno se hacía admin y veía todos los resultados; con 0009 bloqueado y los flujos legítimos intactos. En prod: alumno/profesor/admin reales suplantados dentro de un `do $$ … $$` que termina en `raise exception` (todo se deshace): alumno y profesor BLOQUEADOS al ponerse admin, profesor BLOQUEADO al borrar al admin, ediciones normales OK, admin cambia roles OK. |
+
+Rollback de 0009 (si bloqueara algo legítimo): `drop trigger fa_users_guard_role on public.fa_users;`
+
 ---
 _Lo que sigue es el runbook original (orden lógico por fases); en producción se
 ejecuta según la tabla de baja-caída de arriba._
